@@ -1,0 +1,204 @@
+networks:
+  uja_backend:
+  uja_proxy:
+    # name: uja_proxy
+    # external: true
+
+volumes:
+  db-data:
+  db-backup:
+  html-phpmyadmin:
+
+services:
+  # lm open-school nginx webserver
+  lmopenschool:
+    container_name: uja_nginx_lm
+    image: kbossou/uja_nginx
+    pull_policy: always
+    restart: unless-stopped
+    ports:
+      - 8001:80
+    environment:
+      - PHP_FPM_SERVER=lmphpfpm
+      - VIRTUAL_HOST=${LM_DNS}
+      - LETSENCRYPT_HOST=${LM_DNS}
+      - LETSENCRYPT_EMAIL=${LETSENCRYPT_EMAIL}
+    volumes:
+      - ./html:${CONTAINER_HTML}
+    networks:
+      - uja_backend
+      - uja_proxy
+
+  # php-fpm service for lm open-school
+  lmphpfpm:
+    container_name: uja_lmphpfpm
+    image: kbossou/uja_phpfpm:latest
+    pull_policy: always
+    depends_on:
+      - ${DB_SERVICE}
+    restart: unless-stopped
+    environment:
+      - OPEN_SCHOOL_DB_HOST=${DB_SERVICE}
+      - OPEN_SCHOOL_DB_USER=${DB_USER}
+      - OPEN_SCHOOL_DB_PWD=${DB_USER_PASSWORD}
+      - OPEN_SCHOOL_DBNAME=${LM_DB}
+    volumes:
+      - ./html:${CONTAINER_HTML}
+    networks:
+      - uja_backend
+    
+
+  # mba open-school nginx webserver
+  mbaopenschool:
+    container_name: uja_nginx_mba
+    image: kbossou/uja_nginx
+    pull_policy: always
+    restart: unless-stopped
+    ports:
+      - 8002:80
+    environment:
+      - PHP_FPM_SERVER=mbaphpfpm
+      - VIRTUAL_HOST=${MBA_DNS}
+      - LETSENCRYPT_HOST=${MBA_DNS}
+      - LETSENCRYPT_EMAIL=${LETSENCRYPT_EMAIL}
+    volumes:
+      - ./html:${CONTAINER_HTML}
+    networks:
+      - uja_backend
+      - uja_proxy
+
+  # mba open-school php-fpm service
+  mbaphpfpm:
+    container_name: uja_mbaphpfpm
+    image: kbossou/uja_phpfpm:latest
+    pull_policy: always
+    depends_on:
+      - ${DB_SERVICE}
+    environment:
+      - OPEN_SCHOOL_DB_HOST=${DB_SERVICE}
+      - OPEN_SCHOOL_DB_USER=${DB_USER}
+      - OPEN_SCHOOL_DB_PWD=${DB_USER_PASSWORD}
+      - OPEN_SCHOOL_DBNAME=${MBA_DB}
+    restart: unless-stopped
+    volumes:
+      - ./html:${CONTAINER_HTML}
+    networks:
+      - uja_backend
+
+  # test open-school nginx webserver
+  testopenschool:
+    container_name: uja_nginx_test
+    image: kbossou/uja_nginx
+    pull_policy: always
+    restart: unless-stopped
+    ports:
+      - 8003:80
+    environment:
+      - PHP_FPM_SERVER=testphpfpm
+      - VIRTUAL_HOST=${TEST_DNS}
+      - LETSENCRYPT_HOST=${TEST_DNS}
+      - LETSENCRYPT_EMAIL=${LETSENCRYPT_EMAIL}
+    volumes:
+      - ./html:${CONTAINER_HTML}
+    networks:
+      - uja_backend
+      - uja_proxy
+
+  # test open-school php-fpm service
+  testphpfpm:
+    container_name: uja_testphpfpm
+    image: kbossou/uja_phpfpm:latest
+    pull_policy: always
+    depends_on:
+      - ${DB_SERVICE}
+    restart: unless-stopped
+    environment:
+      - OPEN_SCHOOL_DB_HOST=${DB_SERVICE}
+      - OPEN_SCHOOL_DB_USER=${DB_USER}
+      - OPEN_SCHOOL_DB_PWD=${DB_USER_PASSWORD}
+      - OPEN_SCHOOL_DBNAME=${TEST_DB}
+    volumes:
+      - ./html:${CONTAINER_HTML}
+    networks:
+      - uja_backend
+
+  # phpmyadmin nginx webserver
+  nginxphpmyadmin:
+    container_name: uja_nginx_phpmyadmin
+    image: kbossou/uja_nginx
+    pull_policy: always
+    restart: unless-stopped
+    ports:
+      - 8000:80
+    environment:
+      - PHP_FPM_SERVER=phpmyadminfpm
+      - VIRTUAL_HOST=${PHPMYADMIN_DNS}
+      - LETSENCRYPT_HOST=${PHPMYADMIN_DNS}
+      - LETSENCRYPT_EMAIL=${LETSENCRYPT_EMAIL}
+    volumes:
+      - html-phpmyadmin:${CONTAINER_HTML}
+    networks:
+      - uja_backend
+      - uja_proxy
+
+  # phpmyadmin php-fpm service
+  phpmyadminfpm:
+    container_name: uja_phpmyadmin
+    image: phpmyadmin:fpm-alpine 
+    pull_policy: always
+    restart: unless-stopped
+    volumes:
+      - html-phpmyadmin:${CONTAINER_HTML}
+    depends_on:
+      - ${DB_SERVICE}
+    environment:
+      - PMA_HOST=${DB_SERVICE}
+    networks:
+      - uja_backend
+
+  # database service
+  mariadb:
+    container_name: uja_mariadb
+    image: kbossou/uja_mariadb:latest 
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      - MYSQL_ROOT_PASSWORD=${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+      - db-backup:${DB_DATA_BACKUP_DIR}
+    networks:
+      - uja_backend
+
+  # cron service
+  cronjob:
+    container_name: uja_cronjob
+    image: kbossou/uja_cronjob:latest
+    pull_policy: always
+    depends_on:
+      - ${DB_SERVICE}
+    restart: unless-stopped
+    environment:
+      - OPEN_SCHOOL_DB_HOST=${DB_SERVICE}
+      - OPEN_SCHOOL_DB_USER=${DB_USER}
+      - OPEN_SCHOOL_DB_PWD=${DB_USER_PASSWORD}
+      - LM_DB=${LM_DB}
+      - MBA_DB=${MBA_DB}
+      - DAYSOLD_DELETE=180
+      - DB_DATA_BACKUP_DIR=${DB_DATA_BACKUP_DIR}
+    volumes:
+      - db-backup:${DB_DATA_BACKUP_DIR}
+    networks:
+      - uja_backend
+
+  # jenkins:
+  #   image: jenkins/jenkins:lts
+  #   privileged: true
+  #   user: root
+  #   ports:
+  #     - 8080:8080
+  #     - 50000:50000
+  #   container_name: jenkins
+  #   volumes:
+  #     - jenkins_configuration:/var/jenkins_home
+  #     - /var/run/docker.sock:/var/run/docker.sock
