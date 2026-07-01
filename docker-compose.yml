@@ -1,8 +1,8 @@
 networks:
   uja_backend:
   uja_proxy:
-    # name: uja_proxy
-    # external: true
+    name: uja_proxy
+    external: true
 
 volumes:
   db-data:
